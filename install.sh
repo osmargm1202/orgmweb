@@ -7,7 +7,8 @@ set -e
 
 BINARY_NAME="orgmweb"
 INSTALL_DIR="$HOME/.local/bin"
-DOWNLOAD_URL="https://custom.or-gm.com/orgmweb/orgmweb"
+# Descargar el binario desde el repo (no desde la misma URL de install.sh)
+DOWNLOAD_URL="https://raw.githubusercontent.com/osmargm1202/orgmweb/master/orgmweb"
 TEMP_DIR=$(mktemp -d)
 
 echo "Instalando $BINARY_NAME..."
