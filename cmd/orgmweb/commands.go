@@ -210,7 +210,7 @@ func createWebApp() {
 	iconName, err := iconManager.DownloadIcon(finalURL, name)
 	if err != nil {
 		logger.Debug("No se pudo descargar icono automáticamente: %v", err)
-		
+
 		// Pedir icono manualmente
 		iconSource := selectIconSource()
 		if iconSource == "" {
@@ -263,7 +263,7 @@ func normalizeURL(urlInput string) string {
 	}
 
 	// Si es localhost o IP, preguntar por el protocolo
-	if strings.HasPrefix(urlInput, "localhost") || strings.HasPrefix(urlInput, "127.0.0.1") || 
+	if strings.HasPrefix(urlInput, "localhost") || strings.HasPrefix(urlInput, "127.0.0.1") ||
 		strings.HasPrefix(urlInput, "192.168.") || strings.HasPrefix(urlInput, "10.0.") {
 		var protocol string
 		form := huh.NewForm(
@@ -387,6 +387,40 @@ func selectIconSource() string {
 		}
 		return iconPath
 	}
+}
+
+// promptIconURL pide una URL de icono
+func promptIconURL() string {
+	var iconURL string
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewInput().
+				Title("URL del icono").
+				Placeholder("https://ejemplo.com/icono.png").
+				Value(&iconURL),
+		),
+	)
+	if err := form.Run(); err != nil || strings.TrimSpace(iconURL) == "" {
+		return ""
+	}
+	return iconURL
+}
+
+// promptIconPath pide una ruta local de icono
+func promptIconPath() string {
+	var iconPath string
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Ruta del icono (.png)").
+				Placeholder("/ruta/a/icono.png").
+				Value(&iconPath),
+		),
+	)
+	if err := form.Run(); err != nil || strings.TrimSpace(iconPath) == "" {
+		return ""
+	}
+	return iconPath
 }
 
 // listAndLaunch lista las WebApps y permite lanzar una
@@ -533,6 +567,83 @@ func editWebApp(name string) {
 	app.Description = description
 	app.Categories = categories
 
+	// Preguntar si se desea cambiar el icono
+	var changeIcon bool
+	changeIconForm := huh.NewForm(
+		huh.NewGroup(
+			huh.NewConfirm().
+				Title("¿Cambiar el icono?").
+				Affirmative("Sí").
+				Negative("No").
+				Value(&changeIcon),
+		),
+	)
+	if err := changeIconForm.Run(); err != nil {
+		return
+	}
+
+	if changeIcon {
+		iconManager := webapp.NewIconManager(paths.IconsDir)
+
+		var iconOption string
+		iconOptionForm := huh.NewForm(
+			huh.NewGroup(
+				huh.NewSelect[string]().
+					Title("Selecciona origen del icono").
+					Options(
+						huh.NewOption("Descargar automáticamente (favicon)", "auto"),
+						huh.NewOption("URL del icono", "url"),
+						huh.NewOption("Ruta local del archivo", "file"),
+					).
+					Value(&iconOption),
+			),
+		)
+		if err := iconOptionForm.Run(); err != nil || iconOption == "" {
+			return
+		}
+
+		var iconName string
+		var errIcon error
+
+		switch iconOption {
+		case "auto":
+			iconName, errIcon = iconManager.DownloadIcon(finalURL, app.Name)
+			if errIcon != nil {
+				logger.Debug("No se pudo descargar icono automático: %v", errIcon)
+				manualSource := selectIconSource()
+				if manualSource == "" {
+					return
+				}
+				if strings.HasPrefix(manualSource, "http://") || strings.HasPrefix(manualSource, "https://") {
+					iconName, errIcon = iconManager.DownloadIconFromURL(manualSource, app.Name)
+				} else {
+					iconName, errIcon = iconManager.CopyIconFromPath(manualSource, app.Name)
+				}
+			}
+		case "url":
+			iconURL := promptIconURL()
+			if iconURL == "" {
+				return
+			}
+			iconName, errIcon = iconManager.DownloadIconFromURL(iconURL, app.Name)
+		case "file":
+			iconPath := promptIconPath()
+			if iconPath == "" {
+				return
+			}
+			iconName, errIcon = iconManager.CopyIconFromPath(iconPath, app.Name)
+		}
+
+		if errIcon != nil {
+			fmt.Fprintf(os.Stderr, "Error con el icono: %v\n", errIcon)
+			return
+		}
+
+		if iconName != "" {
+			app.Icon = iconName
+		}
+	}
+
 	// Actualizar .desktop
 	browserCmd, err := browser.DetectBrowser()
 	if err != nil {
@@ -541,6 +652,8 @@ func editWebApp(name string) {
 	}
 
 	desktopManager := webapp.NewDesktopManager(paths.ApplicationsDir)
+	// Eliminar el .desktop previo para asegurar recreación limpia
+	_ = desktopManager.RemoveDesktopFile(name)
 	if err := desktopManager.CreateDesktopFile(app, browserCmd); err != nil {
 		fmt.Fprintf(os.Stderr, "Error actualizando .desktop: %v\n", err)
 		return
@@ -664,4 +777,3 @@ func syncRepo() {
 
 	fmt.Println("✓ Sincronización completada")
 }
-
