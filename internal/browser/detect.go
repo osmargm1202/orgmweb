@@ -5,10 +5,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/charmbracelet/huh"
 )
 
 // DetectBrowser detecta y retorna el comando de chromium disponible
-// Prioriza: chromium nativo > org.chromium.chromium (flatpak)
+// Prioriza: chromium nativo > org.chromium.Chromium (flatpak)
 func DetectBrowser() (string, error) {
 	// Intentar chromium nativo primero
 	if cmd, err := exec.LookPath("chromium"); err == nil {
@@ -20,12 +22,12 @@ func DetectBrowser() (string, error) {
 	}
 	
 	// Intentar flatpak
-	flatpakCmd := "org.chromium.chromium"
+	flatpakCmd := "org.chromium.Chromium"
 	if isFlatpakInstalled(flatpakCmd) {
 		return fmt.Sprintf("flatpak run %s", flatpakCmd), nil
 	}
 	
-	return "", fmt.Errorf("no se encontró chromium instalado. Instala con: sudo pacman -S chromium o flatpak install org.chromium.chromium")
+	return "", fmt.Errorf("no se encontró chromium instalado. Instala con: sudo pacman -S chromium o flatpak install org.chromium.Chromium")
 }
 
 // isFlatpakInstalled verifica si un flatpak está instalado
@@ -41,7 +43,7 @@ func isFlatpakInstalled(appID string) bool {
 
 // GetBrowserCommand retorna el comando completo para ejecutar chromium en modo app
 func GetBrowserCommand(browser string, url string, appName string) []string {
-	// Si es flatpak, ya viene con "flatpak run org.chromium.chromium"
+	// Si es flatpak, ya viene con "flatpak run org.chromium.Chromium"
 	if strings.HasPrefix(browser, "flatpak run") {
 		parts := strings.Fields(browser)
 		return append(parts, fmt.Sprintf("--app=%s", url), "--new-window", fmt.Sprintf("--class=%s", appName))
@@ -83,6 +85,68 @@ func SanitizeAppName(name string) string {
 // GetDesktopFileName retorna el nombre del archivo .desktop
 func GetDesktopFileName(appName string) string {
 	return filepath.Join(SanitizeAppName(appName) + ".desktop")
+}
+
+// SelectBrowser permite al usuario seleccionar qué Chromium usar
+// Retorna el comando del navegador seleccionado o error
+func SelectBrowser() (string, error) {
+	var systemBrowser string
+	var flatpakAvailable bool
+
+	// Verificar Chromium del sistema
+	if cmd, err := exec.LookPath("chromium"); err == nil {
+		systemBrowser = cmd
+	} else if cmd, err := exec.LookPath("chromium-browser"); err == nil {
+		systemBrowser = cmd
+	}
+
+	// Verificar Flatpak
+	flatpakAvailable = isFlatpakInstalled("org.chromium.Chromium")
+
+	// Si solo hay una opción disponible, retornarla directamente
+	if systemBrowser != "" && !flatpakAvailable {
+		return systemBrowser, nil
+	}
+	if systemBrowser == "" && flatpakAvailable {
+		return "flatpak run org.chromium.Chromium", nil
+	}
+
+	// Si no hay ninguna opción, retornar error
+	if systemBrowser == "" && !flatpakAvailable {
+		return "", fmt.Errorf("no se encontró chromium instalado. Instala con: sudo pacman -S chromium o flatpak install org.chromium.Chromium")
+	}
+
+	// Si ambas están disponibles, mostrar menú de selección
+	var selected string
+	var options []huh.Option[string]
+
+	if systemBrowser != "" {
+		options = append(options, huh.NewOption("Chromium del sistema", "system"))
+	}
+	if flatpakAvailable {
+		options = append(options, huh.NewOption("Chromium Flatpak (org.chromium.Chromium)", "flatpak"))
+	}
+
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewSelect[string]().
+				Title("Selecciona qué Chromium utilizar").
+				Options(options...).
+				Value(&selected),
+		),
+	)
+
+	if err := form.Run(); err != nil {
+		return "", fmt.Errorf("error seleccionando navegador: %w", err)
+	}
+
+	if selected == "system" {
+		return systemBrowser, nil
+	} else if selected == "flatpak" {
+		return "flatpak run org.chromium.Chromium", nil
+	}
+
+	return "", fmt.Errorf("selección inválida")
 }
 
 

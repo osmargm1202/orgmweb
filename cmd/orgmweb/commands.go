@@ -30,7 +30,7 @@ var (
 		Run:   runList,
 	}
 
-	newCmd = &cobra.Command{
+	newCmd = &cobra.Command{	
 		Use:   "new",
 		Short: "Crear una nueva WebApp",
 		Run:   runNew,
@@ -159,13 +159,13 @@ func createWebApp() {
 		return
 	}
 
-	// Detectar navegador
-	browserCmd, err := browser.DetectBrowser()
+	// Seleccionar navegador
+	browserCmd, err := browser.SelectBrowser()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return
 	}
-	logger.Debug("Navegador detectado: %s", browserCmd)
+	logger.Debug("Navegador seleccionado: %s", browserCmd)
 
 	var name, urlInput, description, categories string
 
@@ -237,7 +237,7 @@ func createWebApp() {
 	app := webapp.NewWebApp(name, finalURL, description, categories, iconName)
 
 	// Crear archivo .desktop
-	desktopManager := webapp.NewDesktopManager(paths.ApplicationsDir)
+	desktopManager := webapp.NewDesktopManagerWithIcons(paths.ApplicationsDir, paths.IconsDir)
 	if err := desktopManager.CreateDesktopFile(app, browserCmd); err != nil {
 		fmt.Fprintf(os.Stderr, "Error creando .desktop: %v\n", err)
 		return
@@ -473,7 +473,7 @@ func launchWebApp(name string) {
 		return
 	}
 
-	browserCmd, err := browser.DetectBrowser()
+	browserCmd, err := browser.SelectBrowser()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return
@@ -645,13 +645,14 @@ func editWebApp(name string) {
 	}
 
 	// Actualizar .desktop
-	browserCmd, err := browser.DetectBrowser()
+	browserCmd, err := browser.SelectBrowser()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return
 	}
+	logger.Debug("Navegador seleccionado para edición: %s", browserCmd)
 
-	desktopManager := webapp.NewDesktopManager(paths.ApplicationsDir)
+	desktopManager := webapp.NewDesktopManagerWithIcons(paths.ApplicationsDir, paths.IconsDir)
 	// Eliminar el .desktop previo para asegurar recreación limpia
 	_ = desktopManager.RemoveDesktopFile(name)
 	if err := desktopManager.CreateDesktopFile(app, browserCmd); err != nil {
@@ -732,7 +733,7 @@ func deleteWebApp(name string) {
 	}
 
 	// Eliminar .desktop
-	desktopManager := webapp.NewDesktopManager(paths.ApplicationsDir)
+	desktopManager := webapp.NewDesktopManagerWithIcons(paths.ApplicationsDir, paths.IconsDir)
 	if err := desktopManager.RemoveDesktopFile(name); err != nil {
 		logger.Debug("Error eliminando .desktop: %v", err)
 	}
@@ -762,6 +763,14 @@ func syncRepo() {
 		return
 	}
 
+	// Seleccionar navegador antes de sincronizar
+	browserCmd, err := browser.SelectBrowser()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		return
+	}
+	logger.Debug("Navegador seleccionado para sincronización: %s", browserCmd)
+
 	repoSync := sync.NewRepoSync(
 		paths.RepoDir,
 		paths.ApplicationsDir,
@@ -770,7 +779,7 @@ func syncRepo() {
 	)
 
 	fmt.Println("Sincronizando con el repositorio dotfiles...")
-	if err := repoSync.Sync(); err != nil {
+	if err := repoSync.Sync(browserCmd); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return
 	}
